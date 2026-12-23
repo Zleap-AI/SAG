@@ -502,7 +502,9 @@ def _best_excerpt(
     content = re.sub(r"\s+", " ", section.content).strip()
     if not content:
         return section.heading.strip()
-    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])", content) if part.strip()]
+    # Keep decimal numbers and dotted versions intact in the selected evidence.
+    boundary = r"(?<=[。！？.!?])(?!(?<=\d\.)\d)"
+    sentences = [part.strip() for part in re.split(boundary, content) if part.strip()]
     terms = [normalize_lexical_text(term) for term in effective.scoring_terms]
     best = max(
         sentences or [content],
