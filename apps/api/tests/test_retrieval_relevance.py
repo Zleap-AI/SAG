@@ -425,6 +425,23 @@ def test_fallback_answer_cites_only_selected_sections(published_inputs):
     assert "[3]" not in answer
 
 
+@pytest.mark.parametrize(
+    ("query", "sentence"),
+    [
+        ("precision", "Precision reached 92.5 percent."),
+        ("版本", "最新版本为 1.2.3。"),
+    ],
+)
+def test_fallback_excerpt_keeps_numeric_periods(query, sentence):
+    selected = [section("answer", "Report", f"Introduction. {sentence} More details.", 0.88)]
+
+    answer = fallback_search_answer(query, selected)
+
+    assert sentence in answer
+    assert "Introduction" not in answer
+    assert "More details" not in answer
+
+
 def test_fallback_excerpt_honors_segmentation_rollback(monkeypatch):
     from sag_api.core.config import settings
 
