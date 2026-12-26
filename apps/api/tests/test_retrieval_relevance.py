@@ -725,3 +725,36 @@ def test_lexical_noise_does_not_discard_strong_semantic_evidence():
         limit=8,
     )
     assert "strong" in [item.chunk_id for item in result.sections]
+
+
+def test_rerank_ignores_non_finite_scores_and_non_positive_limit():
+    result = rerank_sections(
+        "如何改善配送劳动者的保障",
+        [
+            section("nan-noise", "无关内容", "体育赛事热门榜单。", float("nan")),
+            section("inf-noise", "无关附录", "网页版权信息。", float("inf")),
+            section("good", "劳动研究", "报告讨论了工作时长、技能与收入。", 0.75),
+        ],
+        limit=8,
+    )
+    assert [item.chunk_id for item in result.sections] == ["good"]
+
+    merged_nan = rerank_sections(
+        "如何改善配送劳动者的保障",
+        [section("dup", "劳动研究", "工作时长与收入。", float("nan"))],
+        lexical=[section("dup", "劳动研究", "工作时长与收入。", 0.75)],
+        limit=8,
+    )
+    assert [item.chunk_id for item in merged_nan.sections] == ["dup"]
+    assert merged_nan.sections[0].score > 0.0
+
+    assert rerank_sections(
+        "如何改善配送劳动者的保障",
+        [section("good", "劳动研究", "报告讨论了工作时长、技能与收入。", 0.75)],
+        limit=0,
+    ).sections == []
+    assert rerank_sections(
+        "如何改善配送劳动者的保障",
+        [section("good", "劳动研究", "报告讨论了工作时长、技能与收入。", 0.75)],
+        limit=-1,
+    ).sections == []
