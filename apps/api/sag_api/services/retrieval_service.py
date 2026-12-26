@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from collections.abc import AsyncIterator
@@ -115,6 +116,17 @@ _BOILERPLATE = (
 _CITATION_RE = re.compile(r"\[(\d+)]")
 
 
+def _finite_score(value: Any) -> float:
+    """Coerce optional score to a finite float, treating NaN/inf as 0.0."""
+    if value is None or isinstance(value, bool):
+        return 0.0
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return num if math.isfinite(num) else 0.0
+
+
 def _section_key(section: RetrievedSection) -> tuple[str, str]:
     source = (section.source_config_id or section.source_id or "").strip()
     chunk = (section.chunk_id or "").strip()
@@ -201,8 +213,9 @@ def rerank_sections(
             continue
         previous_section, previous_index = previous
         chosen = section if len(section.content.strip()) > len(previous_section.content.strip()) else previous_section
+        merged_score = max(_finite_score(previous_section.score), _finite_score(section.score))
         merged[key] = (
-            chosen.model_copy(update={"score": max(float(previous_section.score), float(section.score))}),
+            chosen.model_copy(update={"score": merged_score}),
             min(previous_index, index),
         )
 
@@ -210,7 +223,7 @@ def rerank_sections(
     if not candidates:
         return RerankResult([], 0, 0, 0, len(lexical))
 
-    raw_scores = [max(0.0, float(item[1][0].score or 0.0)) for item in candidates]
+    raw_scores = [max(0.0, _finite_score(item[1][0].score)) for item in candidates]
     top_raw = max(raw_scores, default=0.0)
     semantic_floor = max(0.35, top_raw * 0.68)
     denominator = max(1, len(candidates) - 1)
@@ -222,7 +235,7 @@ def rerank_sections(
     ranked: list[tuple[float, float, int, RetrievedSection]] = []
 
     for position, (key, (section, original_index)) in enumerate(candidates):
-        raw = max(0.0, min(1.0, float(section.score or 0.0)))
+        raw = max(0.0, min(1.0, _finite_score(section.score)))
         lexical_score = lexical_scores[key]
         exact = key in exact_keys
         lexical_match = key in lexical_keys
@@ -247,7 +260,7 @@ def rerank_sections(
     ranked.sort(key=lambda item: (-item[0], -item[1], item[2], _section_key(item[3])))
     selected = [
         section.model_copy(update={"score": round(score, 6), "rank": index})
-        for index, (score, _raw, _original, section) in enumerate(ranked[: max(1, limit)])
+        for index, (score, _raw, _original, section) in enumerate(ranked[: max(0, limit)])
     ]
     return RerankResult(
         sections=selected,
